@@ -4,7 +4,7 @@ set -euo pipefail
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_DIR="${1:-/opt/productflow-ai}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-SAFETY_BACKUP="/root/productflow-ai-before-v1.7.0-${STAMP}"
+SAFETY_BACKUP="/root/productflow-ai-before-v1.8.0-${STAMP}"
 
 if [[ ! -f "$TARGET_DIR/.env" ]]; then
   echo "Не найден $TARGET_DIR/.env — обновление остановлено" >&2
@@ -27,7 +27,7 @@ if [[ -d "$TARGET_DIR/data" ]]; then
 fi
 chmod -R go-rwx "$SAFETY_BACKUP"
 
-echo "=== Копирование v1.7.0 ==="
+echo "=== Копирование v1.8.0 ==="
 cp -a "$SOURCE_DIR"/. "$TARGET_DIR"/
 chmod 600 "$TARGET_DIR/.env"
 
@@ -64,7 +64,7 @@ for k, v in {
 
 if updates:
     with path.open("a", encoding="utf-8") as f:
-        f.write("\n# ProductFlow Web Admin v1.7.0\n")
+        f.write("\n# ProductFlow Web Admin v1.8.0\n")
         for k, v in updates.items():
             f.write(f"{k}={v}\n")
 
@@ -72,7 +72,7 @@ password = updates.get("WEB_ADMIN_PASSWORD") or existing.get("WEB_ADMIN_PASSWORD
 api_key = updates.get("WEB_API_KEY") or existing.get("WEB_API_KEY", "")
 cred = Path("/root/productflow-web-credentials.txt")
 cred.write_text(
-    "ProductFlow AI Web Admin v1.6.0\n"
+    "ProductFlow AI Web Admin v1.8.0\n"
     "Local URL: http://127.0.0.1:8090\n"
     f"WEB_ADMIN_PASSWORD={password}\n"
     f"WEB_API_KEY={api_key}\n",

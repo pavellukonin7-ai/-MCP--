@@ -18,6 +18,7 @@ BTN_SUPPLIERS = "🏭 Поставщики"
 BTN_PURCHASES = "🚚 Закупки"
 BTN_SALES = "🧾 Заказы"
 BTN_ANALYTICS = "📈 Аналитика"
+BTN_FINANCE = "💳 Финансы"
 BTN_WAREHOUSES = "🏬 Склады"
 BTN_CODES = "🏷 QR / Штрихкод"
 BTN_AUDIT = "🛡 Аудит"
@@ -30,9 +31,10 @@ def main_menu(role: str = "admin") -> ReplyKeyboardMarkup:
         [KeyboardButton(text=BTN_PRODUCTS), KeyboardButton(text=BTN_DASHBOARD)],
         [KeyboardButton(text=BTN_SALES), KeyboardButton(text=BTN_PURCHASES)],
         [KeyboardButton(text=BTN_CUSTOMERS), KeyboardButton(text=BTN_SUPPLIERS)],
-        [KeyboardButton(text=BTN_ANALYTICS), KeyboardButton(text=BTN_SUMMARY)],
-        [KeyboardButton(text=BTN_LOW), KeyboardButton(text=BTN_HISTORY)],
-        [KeyboardButton(text=BTN_WAREHOUSES), KeyboardButton(text=BTN_CODES)],
+        [KeyboardButton(text=BTN_ANALYTICS), KeyboardButton(text=BTN_FINANCE)],
+        [KeyboardButton(text=BTN_SUMMARY), KeyboardButton(text=BTN_LOW)],
+        [KeyboardButton(text=BTN_HISTORY), KeyboardButton(text=BTN_WAREHOUSES)],
+        [KeyboardButton(text=BTN_CODES)],
     ]
     if role in {"manager", "admin"}:
         rows.append([KeyboardButton(text=BTN_MOVEMENT)])

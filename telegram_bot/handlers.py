@@ -31,6 +31,7 @@ from telegram_bot.keyboards import (
     BTN_PURCHASES,
     BTN_SALES,
     BTN_ANALYTICS,
+    BTN_FINANCE,
     BTN_WAREHOUSES,
     BTN_CODES,
     BTN_AUDIT,
@@ -53,6 +54,11 @@ HELP = """<b>ProductFlow AI</b> — товары, склад, закупки, п
 <b>Бизнес</b>
 /dashboard [дни] — бизнес-сводка
 /analytics [дни] — выручка, себестоимость, прибыль и маржа
+/finance [дни] — счета, оплаты, дебиторка и просрочка
+/invoices [status] — счета
+/invoice НОМЕР — карточка счета
+/receivables — дебиторская задолженность
+/overdue — просроченная дебиторка
 /customers [поиск] — клиенты
 /customer CODE — карточка клиента
 /availability SKU — физический остаток, резерв и доступно
@@ -89,6 +95,8 @@ HELP = """<b>ProductFlow AI</b> — товары, склад, закупки, п
 /purchase НОМЕР | ПОСТАВЩИК | SKU:кол-во:цена, ... | комментарий
 /customer_create CODE | Название | Контакт | Телефон | Email | Адрес | Комментарий
 /sale_order НОМЕР | КЛИЕНТ | SKU:кол-во[:цена], ... | комментарий
+/invoice_create СЧЕТ | ЗАКАЗ | YYYY-MM-DD | комментарий
+/payment ПЛАТЕЖ | СЧЕТ | СУММА | method | reference | комментарий
 
 <b>Каталог (admin)</b>
 /add SKU | Название | Категория | Цена | Остаток | Минимум
@@ -346,6 +354,46 @@ def create_router(
             await message.answer("Формат: /complete_sale НОМЕР_ЗАКАЗА")
             return
         await safe(message, lambda: service.complete_sale(command.args.strip()), minimum_role="manager", audit_action="sale.complete")
+
+    @router.message(Command("finance"))
+    async def finance_command(message: Message, command: CommandObject) -> None:
+        try:
+            days = int((command.args or "30").strip())
+        except ValueError:
+            await message.answer("Формат: /finance [дни]")
+            return
+        await safe(message, lambda: service.finance(days))
+
+    @router.message(F.text == BTN_FINANCE)
+    async def finance_button(message: Message) -> None:
+        await safe(message, lambda: service.finance(30))
+
+    @router.message(Command("invoices"))
+    async def invoices_command(message: Message, command: CommandObject) -> None:
+        await safe(message, lambda: service.invoices((command.args or "").strip()))
+
+    @router.message(Command("invoice"))
+    async def invoice_command(message: Message, command: CommandObject) -> None:
+        if not command.args:
+            await message.answer("Формат: /invoice НОМЕР")
+            return
+        await safe(message, lambda: service.invoice(command.args.strip()))
+
+    @router.message(Command("receivables"))
+    async def receivables_command(message: Message) -> None:
+        await safe(message, lambda: service.receivables(False))
+
+    @router.message(Command("overdue"))
+    async def overdue_command(message: Message) -> None:
+        await safe(message, lambda: service.receivables(True))
+
+    @router.message(Command("invoice_create"))
+    async def invoice_create_command(message: Message, command: CommandObject) -> None:
+        await safe(message, lambda: service.create_invoice(command.args or ""), minimum_role="admin", audit_action="finance.invoice.create")
+
+    @router.message(Command("payment"))
+    async def payment_command(message: Message, command: CommandObject) -> None:
+        await safe(message, lambda: service.record_payment(command.args or ""), minimum_role="admin", audit_action="finance.payment.record")
 
     @router.message(Command("warehouses"))
     @router.message(F.text == BTN_WAREHOUSES)

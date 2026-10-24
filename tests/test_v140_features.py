@@ -43,7 +43,7 @@ def test_transfer_between_warehouses_preserves_total_stock(tmp_path: Path) -> No
     warehouses.create_warehouse(code="SPB", name="Склад СПб", location="Санкт-Петербург")
     result = warehouses.transfer(
         sku="SKU-1", quantity=4, from_warehouse="MAIN", to_warehouse="SPB",
-        document_ref="MOVE-1", actor_user_id="1000000001",
+        document_ref="MOVE-1", actor_user_id="123456789",
     )
     assert result["total_stock"] == 10
     dist = {row["warehouse_code"]: row["quantity"] for row in warehouses.product_distribution("SKU-1")}
@@ -51,7 +51,7 @@ def test_transfer_between_warehouses_preserves_total_stock(tmp_path: Path) -> No
     assert products.get_product("SKU-1").stock == 10
     movement = warehouses.movements(limit=1)[0]
     assert movement["document_ref"] == "MOVE-1"
-    assert movement["actor_user_id"] == "1000000001"
+    assert movement["actor_user_id"] == "123456789"
 
 
 def test_transfer_rejects_insufficient_source_stock(tmp_path: Path) -> None:
@@ -70,11 +70,11 @@ def test_transfer_rejects_insufficient_source_stock(tmp_path: Path) -> None:
 def test_audit_log_roundtrip(tmp_path: Path) -> None:
     _, _, _, audit = build(tmp_path)
     created = audit.record(
-        actor_user_id="1000000001", actor_role="admin", action="warehouse.transfer",
+        actor_user_id="123456789", actor_role="admin", action="warehouse.transfer",
         entity_type="product", entity_id="SKU-1", details={"qty": 2}, success=True,
     )
     assert created["id"] > 0
-    rows = audit.list(actor_user_id="1000000001", limit=10)
+    rows = audit.list(actor_user_id="123456789", limit=10)
     assert len(rows) == 1
     assert rows[0]["action"] == "warehouse.transfer"
     assert rows[0]["details"] == {"qty": 2}

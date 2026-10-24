@@ -445,6 +445,93 @@ class InventoryService:
             f"Валовая прибыль: <b>{order['gross_profit']:.2f} ₽</b>"
         )
 
+    async def invoices(self, status: str = "") -> str:
+        rows = await self.mcp.call_tool("list_invoices", {"status": status or None, "limit": 50})
+        if not rows:
+            return "Счетов пока нет."
+        labels = {"issued":"выставлен","partially_paid":"частично оплачен","paid":"оплачен","overdue":"просрочен","cancelled":"отменен"}
+        lines = ["<b>🧾 Счета</b>"]
+        for item in rows:
+            lines.append(
+                f"• <code>{escape(item['invoice_no'])}</code> · {escape(labels.get(item['status'], item['status']))}\n"
+                f"  заказ <code>{escape(item['order_no'])}</code> · {item['amount']:.2f} ₽ · долг {item['outstanding']:.2f} ₽"
+            )
+        return "\n".join(lines)
+
+    async def invoice(self, invoice_no: str) -> str:
+        item = await self.mcp.call_tool("get_invoice", {"invoice_no": invoice_no.strip()})
+        due = escape(item.get('due_date') or '—')
+        return (
+            f"<b>🧾 Счет {escape(item['invoice_no'])}</b>\n"
+            f"Заказ: <code>{escape(item['order_no'])}</code>\n"
+            f"Клиент: {escape(item.get('customer_name') or '—')}\n"
+            f"Сумма: {item['amount']:.2f} ₽\n"
+            f"Оплачено: {item['paid']:.2f} ₽\n"
+            f"Задолженность: <b>{item['outstanding']:.2f} ₽</b>\n"
+            f"Статус: {escape(item['status'])} · срок: {due}"
+        )
+
+    async def create_invoice(self, raw: str) -> str:
+        parts = [part.strip() for part in raw.split("|", 3)]
+        if len(parts) < 2:
+            raise ValueError("Формат: СЧЕТ | ЗАКАЗ | YYYY-MM-DD | комментарий")
+        parts += [""] * (4 - len(parts))
+        invoice_no, order_no, due_date, comment = parts
+        item = await self.mcp.call_tool("create_invoice", {
+            "invoice_no": invoice_no, "order_no": order_no,
+            "due_date": due_date or None, "comment": comment,
+        })
+        return (
+            f"✅ Счет <code>{escape(item['invoice_no'])}</code> выставлен по заказу "
+            f"<code>{escape(item['order_no'])}</code>.\n"
+            f"Сумма: {item['amount']:.2f} ₽ · к оплате: {item['outstanding']:.2f} ₽."
+        )
+
+    async def record_payment(self, raw: str) -> str:
+        parts = [part.strip() for part in raw.split("|", 5)]
+        if len(parts) < 3:
+            raise ValueError("Формат: ПЛАТЕЖ | СЧЕТ | СУММА | method | reference | комментарий")
+        parts += [""] * (6 - len(parts))
+        payment_no, invoice_no, amount, method, reference, comment = parts
+        item = await self.mcp.call_tool("record_payment", {
+            "payment_no": payment_no, "invoice_no": invoice_no,
+            "amount": float(amount.replace(',', '.')), "method": method or "bank",
+            "reference": reference, "comment": comment,
+        })
+        invoice = await self.mcp.call_tool("get_invoice", {"invoice_no": invoice_no})
+        return (
+            f"✅ Платеж <code>{escape(item['payment_no'])}</code> принят: {item['amount']:.2f} ₽.\n"
+            f"Счет <code>{escape(invoice['invoice_no'])}</code>: оплачено {invoice['paid']:.2f} ₽, "
+            f"осталось {invoice['outstanding']:.2f} ₽ · {escape(invoice['status'])}."
+        )
+
+    async def receivables(self, overdue_only: bool = False) -> str:
+        rows = await self.mcp.call_tool("accounts_receivable", {"overdue_only": overdue_only, "limit": 50})
+        if not rows:
+            return "Дебиторской задолженности нет."
+        total = sum(float(x['outstanding']) for x in rows)
+        title = "Просроченная дебиторка" if overdue_only else "Дебиторская задолженность"
+        lines = [f"<b>💰 {title}</b>", f"Всего: <b>{total:.2f} ₽</b>"]
+        for item in rows[:20]:
+            lines.append(
+                f"• <code>{escape(item['invoice_no'])}</code> · {escape(item.get('customer_name') or '—')} · "
+                f"{item['outstanding']:.2f} ₽ · срок {escape(item.get('due_date') or '—')}"
+            )
+        return "\n".join(lines)
+
+    async def finance(self, days: int = 30) -> str:
+        data = await self.mcp.call_tool("financial_summary", {"days": days})
+        return (
+            f"<b>💳 Финансы · {data['days']} дн.</b>\n"
+            f"Продажи завершены на: {data['completed_sales_revenue']:.2f} ₽\n"
+            f"Счетов выставлено: {data['invoiced']:.2f} ₽\n"
+            f"Денег получено: <b>{data['collected']:.2f} ₽</b>\n"
+            f"Дебиторка: {data['outstanding']:.2f} ₽\n"
+            f"Просрочено: <b>{data['overdue']:.2f} ₽</b>\n"
+            f"Открытых счетов: {data['open_invoices']} · просроченных: {data['overdue_invoices']}\n"
+            f"Собираемость счетов периода: {data['collection_rate']:.2f}%"
+        )
+
     async def analytics(self, days: int = 30) -> str:
         data = await self.mcp.call_tool("sales_analytics", {"days": days})
         lines = [

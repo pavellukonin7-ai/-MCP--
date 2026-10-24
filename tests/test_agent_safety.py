@@ -7,6 +7,7 @@ def test_write_tools_are_protected() -> None:
         "import_products", "create_supplier", "create_purchase_order", "receive_purchase_order",
         "create_sales_order", "complete_sales_order", "create_customer", "reserve_sales_order",
         "release_sales_reservation", "start_sales_processing", "ship_sales_order",
+        "create_invoice", "record_payment",
     } <= WRITE_TOOLS
 
 

@@ -20,6 +20,8 @@ async def test_mcp_tools_are_callable(tmp_path: Path) -> None:
             "create_customer", "list_customers", "get_customer", "customer_order_history",
             "product_availability", "reserve_sales_order", "release_sales_reservation",
             "start_sales_processing", "ship_sales_order",
+            "create_invoice", "get_invoice", "list_invoices", "record_payment",
+            "list_payments", "accounts_receivable", "financial_summary",
         } <= names
         created = await client.call_tool(
             "create_product",

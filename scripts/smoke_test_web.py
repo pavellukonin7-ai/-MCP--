@@ -25,13 +25,20 @@ def main() -> None:
             headers={"Authorization": f"Bearer {api_key}", "X-ProductFlow-Client": "server-smoke"},
         )
         dashboard.raise_for_status()
+        finance = client.get(
+            base + "/api/v1/finance/summary?days=30",
+            headers={"Authorization": f"Bearer {api_key}", "X-ProductFlow-Client": "server-smoke"},
+        )
+        finance.raise_for_status()
         data = dashboard.json()
+        finance_data = finance.json()
     print(
         "Web OK:",
         f"status={health.json().get('status')};",
         f"products={data.get('products_total')};",
         f"units={data.get('units_in_stock')};",
-        f"revenue={data.get('sales', {}).get('revenue', data.get('revenue', 'n/a'))}",
+        f"revenue={data.get('sales', {}).get('revenue', data.get('revenue', 'n/a'))};",
+        f"receivables={finance_data.get('outstanding', 'n/a')}",
     )
 
 

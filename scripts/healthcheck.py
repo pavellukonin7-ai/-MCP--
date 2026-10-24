@@ -23,6 +23,8 @@ async def main() -> None:
             "create_customer", "list_customers", "get_customer", "customer_order_history",
             "product_availability", "reserve_sales_order", "release_sales_reservation",
             "start_sales_processing", "ship_sales_order",
+            "create_invoice", "get_invoice", "list_invoices", "record_payment",
+            "list_payments", "accounts_receivable", "financial_summary",
         }
         names = {tool["name"] for tool in tools}
         missing = required - names
@@ -35,7 +37,8 @@ async def main() -> None:
         print(
             f"Health OK: MCP={len(tools)} tools; products={summary['products_total']}; "
             f"units={summary['units_in_stock']}; warehouses={len(warehouses)}; "
-            f"suppliers={dashboard['active_suppliers']}; sales_7d={dashboard['sales']['revenue']:.2f}"
+            f"suppliers={dashboard['active_suppliers']}; sales_7d={dashboard['sales']['revenue']:.2f}; "
+            f"finance_tools=7"
         )
     finally:
         await client.close()

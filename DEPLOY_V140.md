@@ -5,7 +5,7 @@
 ## Загрузка
 
 ```powershell
-scp "$HOME\Downloads\ProductFlow_AI_product-mcp_v1.4.0.zip" root@YOUR_SERVER_IP:/root/
+scp "$HOME\Downloads\ProductFlow_AI_product-mcp_v1.4.0.zip" root@SERVER_IP:/root/
 ```
 
 ## Распаковка

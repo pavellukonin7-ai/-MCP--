@@ -5,15 +5,15 @@
 <h1 align="center">ProductFlow AI</h1>
 
 <p align="center">
-  <b>AI-powered inventory, warehouse, CRM and order-management platform built around MCP.</b><br>
-  Telegram Bot · Web Admin · REST API · SQLite · Multi-warehouse · CRM · Reservations · Audit
+  <b>AI-powered inventory, warehouse, CRM, order-management and finance platform built around MCP.</b><br>
+  Telegram Bot · Web Admin · REST API · SQLite · Multi-warehouse · CRM · Finance · Reservations · Audit
 </p>
 
 ---
 
 ## О проекте
 
-**ProductFlow AI v1.7.0** — production-ready система управления товарами, складами, закупками, продажами и клиентами.  
+**ProductFlow AI v1.8.0** — production-ready система управления товарами, складами, закупками, продажами, клиентами и финансами.  
 В проекте одна бизнес-база и несколько интерфейсов: **Telegram**, **Web Admin**, **REST API** и **MCP tools** для AI-агента.
 
 Главная идея: AI не работает с базой напрямую. Все операции проходят через контролируемый MCP-слой с бизнес-правилами, ролями, подтверждением изменяющих действий и аудитом.
@@ -26,6 +26,7 @@
 - **мультисклад**: MAIN + дополнительные склады, распределение и перемещения;
 - поставщики и закупочные заказы;
 - клиентские заказы, выручка, себестоимость, валовая прибыль и маржа;
+- **финансовый контур**: счета, входящие оплаты, дебиторская и просроченная задолженность;
 - **CRM клиентов/контрагентов** и история заказов;
 - **резервирование товара** без уменьшения физического остатка;
 - workflow заказа: `new → reserved → processing → completed`;
@@ -78,6 +79,8 @@ Dashboard объединяет склад, продажи и финансову�
 Какие товары дали больше всего выручки?
 Создай закупку у поставщика.
 Зарезервируй заказ клиента.
+Кто из клиентов нам сейчас должен?
+Сколько денег реально получено за последние 30 дней?
 ```
 
 ## Архитектура
@@ -105,7 +108,7 @@ MCP является контролируемым интерфейсом меж�
 
 ## MCP
 
-В v1.7.0 доступно **39 MCP tools**. Основные группы:
+В v1.8.0 доступно **46 MCP tools**. Основные группы:
 
 - товары и остатки;
 - история движений и дефицит;
@@ -115,7 +118,8 @@ MCP является контролируемым интерфейсом меж�
 - аудит;
 - CRM клиентов;
 - доступность товара;
-- резерв, обработка и частичная отгрузка заказов.
+- резерв, обработка и частичная отгрузка заказов;
+- счета, платежи, дебиторка и финансовая аналитика.
 
 ## CRM и резервирование
 
@@ -129,6 +133,45 @@ MCP является контролируемым интерфейсом меж�
 
 При частичной отгрузке одновременно уменьшаются физический остаток и резерв. Защита резервов действует также на ручные складские списания и межскладские перемещения.
 
+
+## Финансовый контур v1.8.0
+
+ProductFlow разделяет **продажи**, **выставленные счета**, **полученные деньги** и **дебиторскую задолженность**. Это позволяет не смешивать выручку с реальным денежным потоком.
+
+Статусы счёта:
+
+```text
+issued → partially_paid → paid
+          ↘ overdue
+
+cancelled — только для неоплаченного счёта
+```
+
+Поддерживаются:
+
+- выставление счёта по клиентскому заказу;
+- частичная и полная оплата;
+- срок оплаты `due_date`;
+- автоматическая просрочка;
+- запрет переплаты сверх остатка;
+- уникальные номера платежей;
+- дебиторка и просроченная дебиторка;
+- финансовый Dashboard в Web Admin;
+- Telegram-команды `/finance`, `/invoices`, `/invoice`, `/receivables`, `/overdue`;
+- аудит финансовых write-операций.
+
+Новые MCP tools:
+
+```text
+create_invoice
+get_invoice
+list_invoices
+record_payment
+list_payments
+accounts_receivable
+financial_summary
+```
+
 ## REST API
 
 Основные endpoints:
@@ -141,6 +184,11 @@ GET    /api/v1/warehouses
 GET    /api/v1/customers
 GET    /api/v1/customers/{code}
 GET    /api/v1/availability/{sku}
+GET    /api/v1/invoices
+GET    /api/v1/invoices/{invoice_no}
+GET    /api/v1/payments
+GET    /api/v1/receivables
+GET    /api/v1/finance/summary?days=30
 
 POST   /api/v1/products
 POST   /api/v1/stock/operation
@@ -150,6 +198,9 @@ POST   /api/v1/sales
 POST   /api/v1/sales/{order_no}/reserve
 POST   /api/v1/sales/{order_no}/processing
 POST   /api/v1/sales/{order_no}/ship
+POST   /api/v1/invoices
+POST   /api/v1/invoices/{invoice_no}/cancel
+POST   /api/v1/payments
 ```
 
 REST write-операции фиксируются в журнале аудита. Доступ защищён Bearer API key.
@@ -186,7 +237,7 @@ python -m telegram_bot.main
 
 ### VPS / Linux
 
-Подробная инструкция: [`DEPLOY_V170.md`](DEPLOY_V170.md).
+Подробная инструкция: [`DEPLOY_V180.md`](DEPLOY_V180.md).
 
 Для существующей установки:
 
@@ -227,7 +278,7 @@ OPENAI_API_KEY=
 
 ## Тесты
 
-В релизе v1.7.0 — **48 автоматических тестов**.
+В релизе v1.8.0 — **53 автоматических теста**.
 
 ```bash
 python -m pytest -ra
@@ -248,13 +299,18 @@ python -m scripts.smoke_test_web
 - CRM;
 - резервирование;
 - защита резерва;
-- частичная отгрузка.
+- частичная отгрузка;
+- счета и платежи;
+- частичная/полная оплата;
+- запрет переплаты;
+- дебиторская и просроченная задолженность;
+- финансовая аналитика.
 
 ## Структура проекта
 
 ```text
 product-mcp/
-├── mcp_server/        # DB, repositories, MCP tools, commerce, CRM, warehouses
+├── mcp_server/        # DB, MCP tools, commerce, CRM, warehouses, finance
 ├── telegram_bot/      # aiogram, AI agent, MCP client, notifications, exports
 ├── web_admin/         # Web Admin + REST API
 ├── scripts/           # checks, smoke tests, backup
@@ -268,6 +324,6 @@ product-mcp/
 
 ## Версия
 
-**ProductFlow AI v1.7.0**
+**ProductFlow AI v1.8.0**
 
 Проект развивается итеративно: от базового MCP-склада до единой AI/Telegram/Web/REST платформы с CRM и order workflow.

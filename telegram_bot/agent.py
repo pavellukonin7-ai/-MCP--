@@ -35,6 +35,8 @@ WRITE_TOOLS = {
     "ship_sales_order",
     "create_warehouse",
     "transfer_between_warehouses",
+    "create_invoice",
+    "record_payment",
 }
 
 INTERNAL_TOOLS = {"record_audit_event", "list_audit_events"}
@@ -363,6 +365,18 @@ class InventoryAgent:
             items = args.get('items') or []
             suffix = f" ({len(items)} поз.)" if items else " полностью"
             return f"Требуется подтверждение. Отгрузить заказ {args.get('order_no', '—')}{suffix}?"
+        if tool_name == "create_invoice":
+            return (
+                "Требуется подтверждение.\n"
+                f"Выставить счёт {args.get('invoice_no', '—')} по заказу {args.get('order_no', '—')} "
+                f"со сроком {args.get('due_date') or 'без срока'}?"
+            )
+        if tool_name == "record_payment":
+            return (
+                "Требуется подтверждение.\n"
+                f"Записать платёж {args.get('payment_no', '—')} на {args.get('amount', '—')} ₽ "
+                f"по счёту {args.get('invoice_no', '—')}?"
+            )
         if tool_name == "create_warehouse":
             return (
                 "Требуется подтверждение.\n"

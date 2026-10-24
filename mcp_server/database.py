@@ -180,6 +180,49 @@ CREATE TABLE IF NOT EXISTS warehouse_movements (
 CREATE INDEX IF NOT EXISTS idx_warehouse_stocks_product ON warehouse_stocks(product_id);
 CREATE INDEX IF NOT EXISTS idx_warehouse_movements_created ON warehouse_movements(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_no TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    sales_order_id INTEGER NOT NULL UNIQUE,
+    customer_id INTEGER,
+    amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+    paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor >= 0),
+    status TEXT NOT NULL DEFAULT 'issued',
+    due_date TEXT,
+    issued_at TEXT NOT NULL,
+    paid_at TEXT,
+    comment TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(sales_order_id) REFERENCES sales_orders(id) ON DELETE RESTRICT,
+    FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
+CREATE INDEX IF NOT EXISTS idx_invoices_due_date ON invoices(due_date);
+CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices(customer_id);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_no TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    invoice_id INTEGER NOT NULL,
+    sales_order_id INTEGER NOT NULL,
+    customer_id INTEGER,
+    amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+    method TEXT NOT NULL DEFAULT 'bank',
+    reference TEXT NOT NULL DEFAULT '',
+    comment TEXT NOT NULL DEFAULT '',
+    received_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    FOREIGN KEY(sales_order_id) REFERENCES sales_orders(id) ON DELETE RESTRICT,
+    FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id);
+CREATE INDEX IF NOT EXISTS idx_payments_received ON payments(received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments(customer_id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_user_id TEXT NOT NULL DEFAULT '',

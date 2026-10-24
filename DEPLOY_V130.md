@@ -7,7 +7,7 @@
 С Windows:
 
 ```powershell
-scp ".\ProductFlow_AI_product-mcp_v1.3.0.zip" root@YOUR_SERVER_IP:/root/
+scp ".\ProductFlow_AI_product-mcp_v1.3.0.zip" root@SERVER_IP:/root/
 ```
 
 ## 2. Распаковать во временную папку

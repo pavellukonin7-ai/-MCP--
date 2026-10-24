@@ -65,6 +65,8 @@ class AccessPolicy:
                 "ship_sales_order",
                 "create_warehouse",
                 "transfer_between_warehouses",
+                "create_invoice",
+                "record_payment",
             }
         if role == "manager":
             return {

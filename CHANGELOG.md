@@ -1,5 +1,20 @@
 # ProductFlow AI — Changelog
 
+## v1.8.0
+
+- Финансовый контур: счета клиентам и входящие оплаты.
+- Один счёт на заказ, с фиксацией суммы заказа и срока оплаты.
+- Статусы счёта: `issued / partially_paid / paid / overdue / cancelled`.
+- Защита от переплаты, повторного номера платежа и отмены уже оплачиваемого счёта.
+- Дебиторская задолженность и отдельный отчёт по просрочке.
+- Financial summary: завершённые продажи, выставлено, получено, дебиторка, просрочка, collection rate.
+- Telegram-команды `/finance`, `/invoices`, `/invoice`, `/receivables`, `/overdue`, `/invoice_create`, `/payment`.
+- Web Admin: новый раздел Финансы.
+- REST API для invoices/payments/receivables/finance summary.
+- MCP расширен с 39 до 46 tools.
+- Полный набор увеличен до 53 pytest-тестов.
+
+
 ## v1.7.0
 
 - CRM-справочник клиентов/контрагентов с Web, REST, MCP и Telegram доступом.

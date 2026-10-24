@@ -10,6 +10,7 @@ from mcp_server.commerce import CommerceRepository
 from mcp_server.warehouse import WarehouseRepository
 from mcp_server.audit import AuditRepository
 from mcp_server.crm import CustomerRepository, OrderWorkflowRepository
+from mcp_server.finance import FinanceRepository
 
 
 def register_tools(mcp: MCPServer, repository: ProductRepository) -> None:
@@ -18,6 +19,7 @@ def register_tools(mcp: MCPServer, repository: ProductRepository) -> None:
     audit = AuditRepository(repository.db)
     customers = CustomerRepository(repository.db)
     workflow = OrderWorkflowRepository(repository.db)
+    finance = FinanceRepository(repository.db)
     @mcp.tool(title="Создать товар")
     def create_product(
         sku: str,
@@ -365,6 +367,51 @@ def register_tools(mcp: MCPServer, repository: ProductRepository) -> None:
     def ship_sales_order(order_no: str, items: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Частично или полностью отгрузить резерв. items: sku, quantity; без items — отгрузить весь резерв."""
         return workflow.ship(order_no, items=items)
+
+    @mcp.tool(title="Выставить счёт")
+    def create_invoice(
+        invoice_no: str, order_no: str, due_date: str | None = None, comment: str = ""
+    ) -> dict[str, Any]:
+        """Создать один счёт на полную сумму заказа клиента. due_date: YYYY-MM-DD."""
+        return finance.create_invoice(
+            invoice_no=invoice_no, order_no=order_no, due_date=due_date, comment=comment
+        )
+
+    @mcp.tool(title="Получить счёт")
+    def get_invoice(invoice_no: str) -> dict[str, Any]:
+        """Получить счёт, оплату и текущую задолженность."""
+        return finance.get_invoice(invoice_no)
+
+    @mcp.tool(title="Список счетов")
+    def list_invoices(status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Счета. Статусы: issued, partially_paid, paid, overdue, cancelled."""
+        return finance.list_invoices(status=status, limit=limit)
+
+    @mcp.tool(title="Принять оплату")
+    def record_payment(
+        payment_no: str, invoice_no: str, amount: float, method: str = "bank",
+        reference: str = "", comment: str = "", received_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Записать входящий платёж по счёту. Переплата сверх задолженности запрещена."""
+        return finance.record_payment(
+            payment_no=payment_no, invoice_no=invoice_no, amount=amount, method=method,
+            reference=reference, comment=comment, received_at=received_at,
+        )
+
+    @mcp.tool(title="Список платежей")
+    def list_payments(days: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Показать входящие платежи, при необходимости за последние N дней."""
+        return finance.list_payments(days=days, limit=limit)
+
+    @mcp.tool(title="Дебиторская задолженность")
+    def accounts_receivable(overdue_only: bool = False, limit: int = 100) -> list[dict[str, Any]]:
+        """Открытые счета и остаток задолженности; overdue_only — только просрочка."""
+        return finance.accounts_receivable(overdue_only=overdue_only, limit=limit)
+
+    @mcp.tool(title="Финансовая сводка")
+    def financial_summary(days: int = 30) -> dict[str, Any]:
+        """Продажи, выставленные счета, поступившие деньги, дебиторка и просрочка."""
+        return finance.financial_summary(days=days)
 
     @mcp.resource("inventory://summary")
     def inventory_summary_resource() -> str:

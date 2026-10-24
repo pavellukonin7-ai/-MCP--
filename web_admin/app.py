@@ -15,6 +15,7 @@ from starlette.routing import Route
 from mcp_server.audit import AuditRepository
 from mcp_server.crm import CustomerRepository, OrderWorkflowRepository
 from mcp_server.commerce import CommerceRepository
+from mcp_server.finance import FinanceRepository
 from mcp_server.database import Database
 from mcp_server.repository import ProductRepository
 from mcp_server.warehouse import WarehouseRepository
@@ -27,6 +28,7 @@ settings: WebSettings = load_web_settings()
 db = Database(settings.database_path)
 products = ProductRepository(db)
 commerce = CommerceRepository(db)
+finance = FinanceRepository(db)
 warehouses = WarehouseRepository(db)
 audit = AuditRepository(db)
 customers = CustomerRepository(db)
@@ -80,7 +82,7 @@ def api_unauthorized() -> JSONResponse:
 
 def layout(title: str, body: str, *, flash: str = "", error: bool = False) -> HTMLResponse:
     flash_html = f'<div class="flash{" error" if error else ""}">{esc(flash)}</div>' if flash else ""
-    return HTMLResponse(f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} · ProductFlow</title><style>{CSS}</style></head><body><div class="layout"><aside class="side"><div class="brand">ProductFlow <span>AI</span></div><nav class="nav"><a href="/">Dashboard</a><a href="/products">Товары</a><a href="/warehouses">Склады</a><a href="/customers">Клиенты</a><a href="/commerce">Закупки и продажи</a><a href="/audit">Аудит</a><a href="/api-info">REST API</a><a href="/logout">Выйти</a></nav></aside><main class="main"><div class="top"><div><h1 style="margin:0;font-size:25px">{esc(title)}</h1><div class="muted">ProductFlow AI · единая база Telegram, Web и API</div></div><span class="pill">localhost protected</span></div>{flash_html}{body}</main></div></body></html>""")
+    return HTMLResponse(f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} · ProductFlow</title><style>{CSS}</style></head><body><div class="layout"><aside class="side"><div class="brand">ProductFlow <span>AI</span></div><nav class="nav"><a href="/">Dashboard</a><a href="/products">Товары</a><a href="/warehouses">Склады</a><a href="/customers">Клиенты</a><a href="/commerce">Закупки и продажи</a><a href="/finance">Финансы</a><a href="/audit">Аудит</a><a href="/api-info">REST API</a><a href="/logout">Выйти</a></nav></aside><main class="main"><div class="top"><div><h1 style="margin:0;font-size:25px">{esc(title)}</h1><div class="muted">ProductFlow AI · единая база Telegram, Web и API</div></div><span class="pill">localhost protected</span></div>{flash_html}{body}</main></div></body></html>""")
 
 
 def table(headers: list[str], rows: list[list[Any]]) -> str:
@@ -412,6 +414,83 @@ async def commerce_page(request: Request) -> Response:
     return layout("Закупки и продажи", body, flash=flash or err, error=bool(err))
 
 
+async def finance_page(request: Request) -> Response:
+    denied = login_redirect(request)
+    if denied: return denied
+    days = 30
+    try:
+        days = int(request.query_params.get('days', '30'))
+    except ValueError:
+        pass
+    summary = finance.financial_summary(days=days)
+    invoices = finance.list_invoices(limit=100)
+    payments = finance.list_payments(limit=100)
+    receivables = finance.accounts_receivable(limit=100)
+    invoice_rows = [[x['invoice_no'], x['order_no'], x['customer_name'] or '—', x['status'], money(x['amount']), money(x['paid']), money(x['outstanding']), x['due_date'] or '—'] for x in invoices]
+    payment_rows = [[x['payment_no'], x['invoice_no'], x['customer_name'] or '—', money(x['amount']), x['method'], x['reference'] or '—', x['received_at']] for x in payments]
+    receivable_rows = [[x['invoice_no'], x['order_no'], x['customer_name'] or '—', money(x['outstanding']), x['status'], x['due_date'] or '—'] for x in receivables]
+    cards = f"""<div class='cards'>
+    <div class='card'><div class='muted'>Выставлено · {summary['days']} дн.</div><div class='metric'>{money(summary['invoiced'])}</div></div>
+    <div class='card'><div class='muted'>Получено денег</div><div class='metric ok'>{money(summary['collected'])}</div></div>
+    <div class='card'><div class='muted'>Дебиторка</div><div class='metric'>{money(summary['outstanding'])}</div></div>
+    <div class='card'><div class='muted'>Просрочено</div><div class='metric bad'>{money(summary['overdue'])}</div></div>
+    </div>"""
+    forms = """<div class='grid2'>
+    <section class='panel'><h2>Выставить счёт</h2><form method='post' action='/actions/invoice/create' class='formgrid'>
+    <label>Номер счёта<input name='invoice_no' placeholder='INV-1001' required></label>
+    <label>Заказ<input name='order_no' placeholder='SO-1001' required></label>
+    <label>Срок оплаты<input name='due_date' type='date'></label>
+    <label class='wide'>Комментарий<input name='comment'></label><div class='wide'><button>Выставить счёт</button></div></form></section>
+    <section class='panel'><h2>Принять оплату</h2><form method='post' action='/actions/payment/create' class='formgrid'>
+    <label>Номер платежа<input name='payment_no' placeholder='PAY-1001' required></label>
+    <label>Счёт<input name='invoice_no' placeholder='INV-1001' required></label>
+    <label>Сумма<input name='amount' type='number' step='0.01' min='0.01' required></label>
+    <label>Способ<select name='method'><option value='bank'>Банк</option><option value='cash'>Наличные</option><option value='card'>Карта</option><option value='online'>Онлайн</option><option value='other'>Другое</option></select></label>
+    <label>Reference<input name='reference' placeholder='Платёжное поручение'></label><label>Комментарий<input name='comment'></label>
+    <div class='wide'><button>Принять оплату</button></div></form></section></div>"""
+    body = cards + forms + f"<section class='panel'><h2>Дебиторская задолженность</h2>{table(['Счёт','Заказ','Клиент','Долг','Статус','Срок'],receivable_rows) if receivable_rows else '<div class=\"ok\">Дебиторской задолженности нет.</div>'}</section><section class='panel'><h2>Счета</h2>{table(['Счёт','Заказ','Клиент','Статус','Сумма','Оплачено','Долг','Срок'],invoice_rows)}</section><section class='panel'><h2>Последние платежи</h2>{table(['Платёж','Счёт','Клиент','Сумма','Способ','Reference','Дата'],payment_rows) if payment_rows else '<div class=\"muted\">Платежей пока нет.</div>'}</section>"
+    return layout('Финансы', body, flash=request.query_params.get('ok','') or request.query_params.get('error',''), error=bool(request.query_params.get('error')))
+
+
+async def invoice_create_action(request: Request) -> Response:
+    denied = login_redirect(request)
+    if denied: return denied
+    form = await request.form()
+    try:
+        item = finance.create_invoice(invoice_no=str(form.get('invoice_no') or ''), order_no=str(form.get('order_no') or ''), due_date=str(form.get('due_date') or '') or None, comment=str(form.get('comment') or ''))
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.invoice.create', entity_type='web', entity_id=item['invoice_no'], details={'order_no':item['order_no'],'amount':item['amount']})
+        return RedirectResponse('/finance?ok=' + quote(f"Счёт {item['invoice_no']} выставлен"), status_code=303)
+    except Exception as exc:
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.invoice.create', entity_type='web', details={'error':str(exc)}, success=False)
+        return RedirectResponse('/finance?error=' + quote(str(exc)), status_code=303)
+
+
+async def payment_create_action(request: Request) -> Response:
+    denied = login_redirect(request)
+    if denied: return denied
+    form = await request.form()
+    try:
+        item = finance.record_payment(payment_no=str(form.get('payment_no') or ''), invoice_no=str(form.get('invoice_no') or ''), amount=str(form.get('amount') or ''), method=str(form.get('method') or 'bank'), reference=str(form.get('reference') or ''), comment=str(form.get('comment') or ''))
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.payment.record', entity_type='web', entity_id=item['payment_no'], details={'invoice_no':item['invoice_no'],'amount':item['amount']})
+        return RedirectResponse('/finance?ok=' + quote(f"Платёж {item['payment_no']} принят"), status_code=303)
+    except Exception as exc:
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.payment.record', entity_type='web', details={'error':str(exc)}, success=False)
+        return RedirectResponse('/finance?error=' + quote(str(exc)), status_code=303)
+
+
+async def invoice_cancel_action(request: Request) -> Response:
+    denied = login_redirect(request)
+    if denied: return denied
+    no = request.path_params['invoice_no']
+    try:
+        finance.cancel_invoice(no)
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.invoice.cancel', entity_type='web', entity_id=no)
+        return RedirectResponse('/finance?ok=' + quote(f"Счёт {no} отменён"), status_code=303)
+    except Exception as exc:
+        audit.record(actor_user_id='web-admin', actor_role='admin', action='finance.invoice.cancel', entity_type='web', entity_id=no, details={'error':str(exc)}, success=False)
+        return RedirectResponse('/finance?error=' + quote(str(exc)), status_code=303)
+
+
 async def supplier_detail_page(request: Request) -> Response:
     denied = login_redirect(request)
     if denied: return denied
@@ -682,7 +761,7 @@ async def audit_page(request: Request) -> Response:
 async def api_info_page(request: Request) -> Response:
     denied = login_redirect(request)
     if denied: return denied
-    body = """<section class='panel' style='margin-top:0'><h2>REST API v1</h2><p>Все API-запросы, кроме health, требуют заголовок <span class='code'>Authorization: Bearer &lt;WEB_API_KEY&gt;</span>.</p><p>Для аудита интеграции можно передать <span class='code'>X-ProductFlow-Client: crm</span>.</p><table><tbody><tr><td>GET</td><td class='code'>/api/v1/dashboard?days=30</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/products</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/products/{sku}</td></tr><tr><td>POST</td><td class='code'>/api/v1/stock/operation</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/warehouses</td></tr><tr><td>POST</td><td class='code'>/api/v1/transfers</td></tr><tr><td>GET</td><td class='code'>/api/v1/availability/{sku}</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/customers</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/customers/{code}</td></tr><tr><td>GET</td><td class='code'>/api/v1/customers/{code}/orders</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/suppliers</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/suppliers/{code}</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/purchases</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/purchases/{order_no}</td></tr><tr><td>POST</td><td class='code'>/api/v1/purchases/{order_no}/receive</td></tr><tr><td>POST</td><td class='code'>/api/v1/purchases/{order_no}/cancel</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/sales</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/sales/{order_no}</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/reserve</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/release</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/processing</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/ship</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/complete</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/cancel</td></tr><tr><td>GET</td><td class='code'>/api/v1/audit</td></tr></tbody></table></section>"""
+    body = """<section class='panel' style='margin-top:0'><h2>REST API v1</h2><p>Все API-запросы, кроме health, требуют заголовок <span class='code'>Authorization: Bearer &lt;WEB_API_KEY&gt;</span>.</p><p>Для аудита интеграции можно передать <span class='code'>X-ProductFlow-Client: crm</span>.</p><table><tbody><tr><td>GET</td><td class='code'>/api/v1/dashboard?days=30</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/products</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/products/{sku}</td></tr><tr><td>POST</td><td class='code'>/api/v1/stock/operation</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/warehouses</td></tr><tr><td>POST</td><td class='code'>/api/v1/transfers</td></tr><tr><td>GET</td><td class='code'>/api/v1/availability/{sku}</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/customers</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/customers/{code}</td></tr><tr><td>GET</td><td class='code'>/api/v1/customers/{code}/orders</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/suppliers</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/suppliers/{code}</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/purchases</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/purchases/{order_no}</td></tr><tr><td>POST</td><td class='code'>/api/v1/purchases/{order_no}/receive</td></tr><tr><td>POST</td><td class='code'>/api/v1/purchases/{order_no}/cancel</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/sales</td></tr><tr><td>GET/PATCH</td><td class='code'>/api/v1/sales/{order_no}</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/reserve</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/release</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/processing</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/ship</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/complete</td></tr><tr><td>POST</td><td class='code'>/api/v1/sales/{order_no}/cancel</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/invoices</td></tr><tr><td>GET</td><td class='code'>/api/v1/invoices/{invoice_no}</td></tr><tr><td>POST</td><td class='code'>/api/v1/invoices/{invoice_no}/cancel</td></tr><tr><td>GET/POST</td><td class='code'>/api/v1/payments</td></tr><tr><td>GET</td><td class='code'>/api/v1/receivables</td></tr><tr><td>GET</td><td class='code'>/api/v1/finance/summary?days=30</td></tr><tr><td>GET</td><td class='code'>/api/v1/audit</td></tr></tbody></table></section>"""
     return layout("REST API", body)
 
 
@@ -994,6 +1073,60 @@ async def api_sale_cancel(request: Request) -> Response:
     except Exception as exc:record_api(request,'sale.cancel',success=False,details={'error':str(exc)},entity_id=no);return api_error(exc)
 
 
+async def api_invoices(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    if request.method=='GET':
+        try:return api_success(finance.list_invoices(status=request.query_params.get('status') or None,limit=int(request.query_params.get('limit','100'))))
+        except Exception as exc:return api_error(exc)
+    try:
+        d=await json_body(request);item=finance.create_invoice(invoice_no=str(d.get('invoice_no','')),order_no=str(d.get('order_no','')),due_date=str(d.get('due_date','')) or None,comment=str(d.get('comment','')));record_api(request,'finance.invoice.create',success=True,details=d,entity_id=item['invoice_no']);return api_success(item,201)
+    except Exception as exc:record_api(request,'finance.invoice.create',success=False,details={'error':str(exc)});return api_error(exc)
+
+
+async def api_invoice_detail(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    try:return api_success(finance.get_invoice(request.path_params['invoice_no']))
+    except Exception as exc:return api_error(exc,404)
+
+
+async def api_invoice_cancel(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    no=request.path_params['invoice_no']
+    try:
+        item=finance.cancel_invoice(no);record_api(request,'finance.invoice.cancel',success=True,entity_id=no);return api_success(item)
+    except Exception as exc:record_api(request,'finance.invoice.cancel',success=False,details={'error':str(exc)},entity_id=no);return api_error(exc)
+
+
+async def api_payments(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    if request.method=='GET':
+        try:
+            raw=request.query_params.get('days');days=int(raw) if raw else None
+            return api_success(finance.list_payments(days=days,limit=int(request.query_params.get('limit','100'))))
+        except Exception as exc:return api_error(exc)
+    try:
+        d=await json_body(request);item=finance.record_payment(payment_no=str(d.get('payment_no','')),invoice_no=str(d.get('invoice_no','')),amount=d.get('amount',0),method=str(d.get('method','bank')),reference=str(d.get('reference','')),comment=str(d.get('comment','')),received_at=str(d.get('received_at','')) or None);record_api(request,'finance.payment.record',success=True,details=d,entity_id=item['payment_no']);return api_success(item,201)
+    except Exception as exc:record_api(request,'finance.payment.record',success=False,details={'error':str(exc)});return api_error(exc)
+
+
+async def api_receivables(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    try:return api_success(finance.accounts_receivable(overdue_only=request.query_params.get('overdue','0') in {'1','true','yes'},limit=int(request.query_params.get('limit','100'))))
+    except Exception as exc:return api_error(exc)
+
+
+async def api_finance_summary(request: Request) -> Response:
+    denied=api_guard(request)
+    if denied:return denied
+    try:return api_success(finance.financial_summary(days=int(request.query_params.get('days','30'))))
+    except Exception as exc:return api_error(exc)
+
+
 async def api_audit(request: Request) -> Response:
     denied=api_guard(request)
     if denied:return denied
@@ -1002,10 +1135,11 @@ async def api_audit(request: Request) -> Response:
 
 routes=[
     Route('/login',login_get,methods=['GET']),Route('/login',login_post,methods=['POST']),Route('/logout',logout),
-    Route('/',dashboard_page),Route('/products',products_page),Route('/products/{sku:str}',product_detail_page),Route('/warehouses',warehouses_page),Route('/customers',customers_page),Route('/customers/{code:str}',customer_detail_page),Route('/commerce',commerce_page),Route('/suppliers/{code:str}',supplier_detail_page),Route('/purchases/{order_no:str}',purchase_detail_page),Route('/sales/{order_no:str}',sale_detail_page),Route('/audit',audit_page),Route('/api-info',api_info_page),
+    Route('/',dashboard_page),Route('/products',products_page),Route('/products/{sku:str}',product_detail_page),Route('/warehouses',warehouses_page),Route('/customers',customers_page),Route('/customers/{code:str}',customer_detail_page),Route('/commerce',commerce_page),Route('/finance',finance_page),Route('/suppliers/{code:str}',supplier_detail_page),Route('/purchases/{order_no:str}',purchase_detail_page),Route('/sales/{order_no:str}',sale_detail_page),Route('/audit',audit_page),Route('/api-info',api_info_page),
     Route('/actions/product/create',product_create_action,methods=['POST']),Route('/actions/product/{sku:str}/update',product_update_action,methods=['POST']),Route('/actions/stock',stock_action,methods=['POST']),
     Route('/actions/warehouse',warehouse_action,methods=['POST']),Route('/actions/transfer',transfer_action,methods=['POST']),
     Route('/actions/customer/create',customer_create_action,methods=['POST']),Route('/actions/customer/{code:str}/update',customer_update_action,methods=['POST']),
+    Route('/actions/invoice/create',invoice_create_action,methods=['POST']),Route('/actions/invoice/{invoice_no:str}/cancel',invoice_cancel_action,methods=['POST']),Route('/actions/payment/create',payment_create_action,methods=['POST']),
     Route('/actions/supplier/create',supplier_create_action,methods=['POST']),Route('/actions/supplier/{code:str}/update',supplier_update_action,methods=['POST']),
     Route('/actions/purchase/create',purchase_create_action,methods=['POST']),Route('/actions/purchase/{order_no:str}/update',purchase_update_action,methods=['POST']),Route('/actions/purchase/{order_no:str}/receive',purchase_receive_action,methods=['POST']),Route('/actions/purchase/{order_no:str}/cancel',purchase_cancel_action,methods=['POST']),
     Route('/actions/sale/create',sale_create_action,methods=['POST']),Route('/actions/sale/{order_no:str}/update',sale_update_action,methods=['POST']),Route('/actions/sale/{order_no:str}/reserve',sale_reserve_action,methods=['POST']),Route('/actions/sale/{order_no:str}/release',sale_release_action,methods=['POST']),Route('/actions/sale/{order_no:str}/processing',sale_processing_action,methods=['POST']),Route('/actions/sale/{order_no:str}/ship',sale_ship_action,methods=['POST']),Route('/actions/sale/{order_no:str}/complete',sale_complete_action,methods=['POST']),Route('/actions/sale/{order_no:str}/cancel',sale_cancel_action,methods=['POST']),
@@ -1018,6 +1152,7 @@ routes=[
     Route('/api/v1/customers',api_customers,methods=['GET','POST']),Route('/api/v1/customers/{code:str}',api_customer_detail,methods=['GET','PATCH']),Route('/api/v1/customers/{code:str}/orders',api_customer_orders),
     Route('/api/v1/suppliers',api_suppliers,methods=['GET','POST']),Route('/api/v1/suppliers/{code:str}',api_supplier_detail,methods=['GET','PATCH']),
     Route('/api/v1/purchases',api_purchases,methods=['GET','POST']),Route('/api/v1/purchases/{order_no:str}',api_purchase_detail,methods=['GET','PATCH']),Route('/api/v1/purchases/{order_no:str}/receive',api_purchase_receive,methods=['POST']),Route('/api/v1/purchases/{order_no:str}/cancel',api_purchase_cancel,methods=['POST']),
+    Route('/api/v1/invoices',api_invoices,methods=['GET','POST']),Route('/api/v1/invoices/{invoice_no:str}',api_invoice_detail),Route('/api/v1/invoices/{invoice_no:str}/cancel',api_invoice_cancel,methods=['POST']),Route('/api/v1/payments',api_payments,methods=['GET','POST']),Route('/api/v1/receivables',api_receivables),Route('/api/v1/finance/summary',api_finance_summary),
     Route('/api/v1/sales',api_sales,methods=['GET','POST']),Route('/api/v1/sales/{order_no:str}',api_sale_detail,methods=['GET','PATCH']),Route('/api/v1/sales/{order_no:str}/reserve',api_sale_reserve,methods=['POST']),Route('/api/v1/sales/{order_no:str}/release',api_sale_release,methods=['POST']),Route('/api/v1/sales/{order_no:str}/processing',api_sale_processing,methods=['POST']),Route('/api/v1/sales/{order_no:str}/ship',api_sale_ship,methods=['POST']),Route('/api/v1/sales/{order_no:str}/complete',api_sale_complete,methods=['POST']),Route('/api/v1/sales/{order_no:str}/cancel',api_sale_cancel,methods=['POST']),Route('/api/v1/audit',api_audit),
 ]
 
