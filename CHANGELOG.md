@@ -13,6 +13,7 @@
 - REST API для invoices/payments/receivables/finance summary.
 - MCP расширен с 39 до 46 tools.
 - Полный набор увеличен до 53 pytest-тестов.
+- Production verification: 53/53 теста на VPS, 46 MCP tools, Web/REST health OK и live finance flow с частичной оплатой подтверждены.
 
 
 ## v1.7.0

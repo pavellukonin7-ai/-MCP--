@@ -306,6 +306,19 @@ python -m scripts.smoke_test_web
 - дебиторская и просроченная задолженность;
 - финансовая аналитика.
 
+## Production verification
+
+v1.8.0 проверена после обновления рабочей установки v1.7.0:
+
+- **46 MCP tools**;
+- **53/53 pytest tests passed** на production VPS;
+- Telegram Bot и Web Admin работают как systemd-сервисы;
+- Web health, dashboard и finance summary отвечают `200 OK`;
+- миграция существующей SQLite-базы прошла без потери данных;
+- live finance flow подтверждён на счёте `INV-CRM-001`: 14 000 ₽ → частичная оплата 5 000 ₽ → дебиторка 9 000 ₽.
+
+Подробности: [TEST_REPORT_V180.md](TEST_REPORT_V180.md).
+
 ## Структура проекта
 
 ```text
